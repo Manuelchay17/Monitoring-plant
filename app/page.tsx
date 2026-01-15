@@ -9,36 +9,54 @@ import {
   Leaf, 
   Activity, 
   ShieldAlert,
-  Cpu,
   Settings2
 } from 'lucide-react';
 import { db } from '@/app/src/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import History from '@/app/components/History';
 
+// 1. Definisikan Interface untuk Data Sensor
+interface SensorData {
+  temp: number;
+  humidity: number;
+  soil: number;
+  relay: number;
+  motion: number;
+  systemMode: number;
+}
+
+// 2. Definisikan Interface untuk Props StatCard
+interface StatCardProps {
+  icon: React.ReactNode;
+  label: string;
+  value: string | number;
+  color: 'orange' | 'cyan' | 'blue' | 'red' | 'emerald';
+  isSoil?: boolean;
+  soilValue?: number;
+}
+
 export default function Dashboard() {
-  const [data, setData] = useState({ 
+  const [data, setData] = useState<SensorData>({ 
     temp: 0, 
     humidity: 0, 
     soil: 0, 
     relay: 0, 
     motion: 0,
-    systemMode: 1 // V10: 1 = AUTO, 0 = MANUAL
+    systemMode: 1 
   });
+  
   const [isSwitching, setIsSwitching] = useState(false);
   const [isModeLoading, setIsModeLoading] = useState(false);
   const token = "638xPwy28eeZrAyikGtno-VPvnUqP7bn";
 
   const fetchData = async () => {
     try {
-      const [t, h, s, r, m, mode] = await Promise.all([
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V0`).then(res => res.text()),
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V1`).then(res => res.text()),
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V2`).then(res => res.text()),
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V12`).then(res => res.text()),
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V3`).then(res => res.text()),
-        fetch(`https://blynk.cloud/external/api/get?token=${token}&V10`).then(res => res.text()),
-      ]);
+      const endpoints = ['V0', 'V1', 'V2', 'V12', 'V3', 'V10'];
+      const responses = await Promise.all(
+        endpoints.map(v => fetch(`https://blynk.cloud/external/api/get?token=${token}&${v}`).then(res => res.text()))
+      );
+
+      const [t, h, s, r, m, mode] = responses;
 
       setData({
         temp: parseFloat(t) || 0,
@@ -60,6 +78,7 @@ export default function Dashboard() {
       await fetch(`https://blynk.cloud/external/api/update?token=${token}&V10=${newMode}`);
       setData(prev => ({ ...prev, systemMode: newMode }));
     } catch (e) {
+      console.error(e);
       alert("Gagal mengubah mode sistem!");
     } finally {
       setIsModeLoading(false);
@@ -86,6 +105,7 @@ export default function Dashboard() {
         })
       ]);
     } catch (e) {
+      console.error(e);
       setData(prev => ({ ...prev, relay: oldState }));
       alert("Koneksi gagal! Silakan coba lagi.");
     } finally {
@@ -118,16 +138,14 @@ export default function Dashboard() {
             {data.motion === 1 ? "MOTION DETECTED!" : "Smart Garden System Active"}
           </div>
           
-          <h1 className="text-5xl font-black text-white tracking-tight italic uppercase">
+          <h1 className="text-4xl md:text-5xl font-black text-white tracking-tight italic uppercase">
             Plant<span className="text-emerald-500">Monitoring</span>
           </h1>
         </div>
 
-        {/* Dashboard Grid */}
-        <div className="bg-slate-900/60 backdrop-blur-xl border border-white/10 p-8 rounded-[2.5rem] shadow-2xl">
+        <div className="bg-slate-900/60 backdrop-blur-xl border border-white/10 p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] shadow-2xl">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             
-            {/* Stats Section */}
             <div className="space-y-4">
               <StatCard icon={<Thermometer size={28}/>} label="Temperature" value={`${data.temp}°C`} color="orange" />
               <StatCard icon={<Wind size={28}/>} label="Humidity" value={`${data.humidity}%`} color="cyan" />
@@ -140,14 +158,12 @@ export default function Dashboard() {
               />
             </div>
 
-            {/* Control Section */}
-            <div className={`flex flex-col items-center justify-center p-8 rounded-[2rem] border transition-all duration-500 ${
+            <div className={`flex flex-col items-center justify-center p-6 md:p-8 rounded-[2rem] border transition-all duration-500 ${
               data.relay === 1 
               ? 'bg-emerald-500/10 border-emerald-500/40 shadow-[0_0_50px_-10px_rgba(16,185,129,0.1)]' 
               : 'bg-white/5 border-white/5'
             }`}>
               
-              {/* MODE TOGGLE CARD */}
               <div className="w-full bg-slate-950/50 rounded-2xl p-4 border border-white/5 mb-8 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className={`p-2 rounded-lg ${data.systemMode === 1 ? 'bg-emerald-500/20 text-emerald-500' : 'bg-slate-800 text-slate-400'}`}>
@@ -190,24 +206,20 @@ export default function Dashboard() {
                 {isSwitching && <RefreshCw size={20} className="animate-spin" />}
                 {data.relay === 1 ? "FORCE STOP" : "START WATERING"}
               </button>
-
-              {data.systemMode === 1 && (
-                <p className="mt-4 text-[10px] text-slate-500 text-center italic">
-                  *Device is in Auto Mode. Sensor will override manual control if soil is dry.
-                </p>
-              )}
             </div>
           </div>
         </div>
 
-        {/* Real-time History Table */}
-        <History />
+        <div className="mt-8 w-full overflow-x-auto">
+           <History />
+        </div>
       </div>
     </main>
   );
 }
 
-function StatCard({ icon, label, value, color, isSoil = false, soilValue = 0 }) {
+// 3. Tambahkan Type pada StatCard
+function StatCard({ icon, label, value, color, isSoil = false, soilValue = 0 }: StatCardProps) {
   const colorMap = {
     orange: "text-orange-500 bg-orange-500/10 border-orange-500/30",
     cyan: "text-cyan-500 bg-cyan-500/10 border-cyan-500/30",
@@ -217,7 +229,7 @@ function StatCard({ icon, label, value, color, isSoil = false, soilValue = 0 }) 
   };
 
   return (
-    <div className={`flex items-center gap-5 p-5 rounded-3xl bg-white/5 border border-white/5 hover:bg-white/[0.08] transition-all duration-300`}>
+    <div className="flex items-center gap-5 p-5 rounded-3xl bg-white/5 border border-white/5 hover:bg-white/[0.08] transition-all duration-300">
       <div className={`p-3 rounded-2xl ${colorMap[color]}`}>
         {icon}
       </div>
